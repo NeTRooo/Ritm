@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 
 export type User = { id: number; name: string; email: string };
-export type Member = User & { role: "owner" | "admin" | "member" };
+export type Member = User & {
+  department?: string | null;
+  role: "owner" | "admin" | "member";
+};
 export const roleNames = {
   owner: "Владелец",
   admin: "Администратор",

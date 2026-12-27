@@ -145,6 +145,7 @@ export function Team({
           <div>
             <strong>{person.name}</strong>
             <small>{person.email}</small>
+            {person.department && <small>{person.department}</small>}
           </div>
           {owner && person.role !== "owner" ? (
             <>
