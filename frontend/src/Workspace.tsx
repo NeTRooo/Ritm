@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Menu,
+  History,
   Users,
   SquareCheck,
   LayoutGrid,
@@ -15,7 +16,8 @@ import {
 } from "lucide-react";
 import { Brand, Avatar } from "./shared";
 import { api, useConnection, type Board, type Project, type User } from "./api";
-import { Team, ProjectEditor } from "./Editors";
+import Activity from "./Activity";
+import { Team, ProjectEditor, TaskEditor } from "./Editors";
 import Tasks from "./Tasks";
 
 export default function Workspace({
@@ -28,7 +30,14 @@ export default function Workspace({
   const [projects, setProjects] = useState<Project[]>([]);
   const [board, setBoard] = useState<Board | null>();
   const [error, setError] = useState("");
-  const [mine, setMine] = useState(false);
+  const [view, setView] = useState<"board" | "mine" | "activity">("board");
+  const mine = view === "mine";
+  const [opened, setOpened] = useState<Board["tasks"][number]>();
+  function openTask(id: number) {
+    const task = board?.tasks.find((t) => t.id === id);
+    if (task) setOpened(task);
+    else setError("Задача больше недоступна");
+  }
   const [panel, setPanel] = useState<"team" | "settings" | "new" | null>(null);
   const [toggle, setToggle] = useState(false);
   const [create, setCreate] = useState(0);
@@ -44,8 +53,9 @@ export default function Workspace({
       const next = id ? await api<Board>("/projects/" + id) : null;
       if (seq !== revision.current) return;
       if (selected.current !== id) {
-        setMine(false);
+        setView("board");
         setPanel((p) => (p === "new" ? p : null));
+        setOpened(undefined);
         selected.current = id;
       }
       setProjects(list);
@@ -67,7 +77,8 @@ export default function Workspace({
   }
   function choose(id?: number) {
     selected.current = id;
-    setMine(false);
+    setView("board");
+    setOpened(undefined);
     open(null);
     setBoard(undefined);
     refresh();
@@ -95,9 +106,9 @@ export default function Workspace({
         {board && (
           <nav>
             <button
-              className={!mine ? "active" : ""}
+              className={view === "board" ? "active" : ""}
               onClick={() => {
-                setMine(false);
+                setView("board");
                 setToggle(false);
               }}
             >
@@ -107,12 +118,22 @@ export default function Workspace({
             <button
               className={mine ? "active" : ""}
               onClick={() => {
-                setMine(true);
+                setView("mine");
                 setToggle(false);
               }}
             >
               <SquareCheck />
               Мои задачи
+            </button>
+            <button
+              className={view === "activity" ? "active" : ""}
+              onClick={() => {
+                setView("activity");
+                setToggle(false);
+              }}
+            >
+              <History />
+              Активность
             </button>
             <button onClick={() => open("team")}>
               <Users />
@@ -178,7 +199,15 @@ export default function Workspace({
             <Folder />
             Проекты <span>/</span>
           </span>
-          <strong>{mine ? "Мои задачи" : board ? "Доска" : "Проекты"}</strong>
+          <strong>
+            {view === "activity"
+              ? "Активность"
+              : mine
+                ? "Мои задачи"
+                : board
+                  ? "Доска"
+                  : "Проекты"}
+          </strong>
           <span
             className={"signal" + (online ? " live" : "")}
             title={
@@ -237,23 +266,33 @@ export default function Workspace({
                   <span className="avatar">+{board.members.length - 4}</span>
                 )}
               </button>
-              <button
-                className="primary"
-                onClick={() => setCreate((n) => n + 1)}
-              >
-                <Plus />
-                Задача
-              </button>
+              {(view === "board" || mine) && (
+                <button
+                  className="primary"
+                  onClick={() => setCreate((n) => n + 1)}
+                >
+                  <Plus />
+                  Задача
+                </button>
+              )}
             </header>
-            <Tasks
-              key={board.project.id + "-" + mine}
-              board={board}
-              user={user}
-              mine={mine}
-              create={create}
-              refresh={refresh}
-              report={setError}
-            />
+            {view === "activity" ? (
+              <Activity
+                key={board.project.id}
+                board={board}
+                openTask={openTask}
+              />
+            ) : (
+              <Tasks
+                key={board.project.id + "-" + mine}
+                board={board}
+                user={user}
+                mine={mine}
+                create={create}
+                refresh={refresh}
+                report={setError}
+              />
+            )}
           </div>
         ) : (
           <div className="empty">
@@ -276,6 +315,17 @@ export default function Workspace({
           </div>
         )}
       </main>
+      {opened && board && opened.project_id === board.project.id && (
+        <TaskEditor
+          board={board}
+          user={user}
+          initial={opened}
+          mine={false}
+          status={opened.status}
+          close={() => setOpened(undefined)}
+          refresh={refresh}
+        />
+      )}
       {panel === "team" && board && (
         <Team board={board} user={user} close={close} refresh={refresh} />
       )}
