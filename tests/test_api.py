@@ -134,3 +134,49 @@ def test_concurrent_edits(clients, project):
     assert member.get(project).json()["tasks"] == [ok.json()]
     assert ok.json()["version"] == 2
     assert owner.delete(path + "?version=1").status_code == 409
+
+
+def test_delegation(clients, project):
+    owner, admin, user = clients
+    uid = admin.get("/me").json()["id"]
+    members = project + "/members"
+    role = f"{members}/{uid}"
+    invite = {"email": user.get("/me").json()["email"]}
+    assert admin.post(members, json=invite).status_code == 403
+    assert admin.patch(role, json={"role": "admin"}).status_code == 403
+    with subscribe(admin) as ws:
+        assert receive(ws)["type"] == "ready"
+        owner.patch(role, json={"role": "admin"}).raise_for_status()
+        assert receive(ws)["type"] == "changed"
+    assert admin.post(members, json=dict(invite, role="admin")).status_code == 403
+    assert admin.post(members, json=invite).json()["role"] == "member"
+    assert admin.delete(project).status_code == 403
+    board = admin.get(project).json()
+    assert {m["role"] for m in board["members"]} == {"owner", "admin", "member"}
+    for person in board["members"]:
+        assert admin.delete(f"{members}/{person['id']}").status_code == 403
+    owner_path = f"{members}/{board['project']['owner_id']}"
+    assert owner.patch(owner_path, json={"role": "member"}).status_code == 403
+    assert owner.patch(role, json={"role": "owner"}).status_code == 422
+
+
+def test_task_permissions_per_project(clients, project):
+    owner, member, admin = clients
+    profile = admin.get("/me").json()
+    path = project + "/members"
+    data = {"email": profile["email"], "role": "admin"}
+    assert owner.post(path, json=data).json()["role"] == "admin"
+    tid = member.post(project + "/tasks", json={"title": "План"}).json()["id"]
+    url = f"/tasks/{tid}?version=1"
+    assert member.delete(url).status_code == 403
+    admin.delete(url).raise_for_status()
+    other = owner.post("/projects", json={"name": "Второй"}).json()["id"]
+    try:
+        owner.post(f"/projects/{other}/members", json={"email": data["email"]}).raise_for_status()
+        task = owner.post(f"/projects/{other}/tasks", json={"title": "Другая"}).json()
+        assert admin.delete(f"/tasks/{task['id']}?version=1").status_code == 403
+    finally:
+        owner.delete(f"/projects/{other}")
+    owner.patch(f"{path}/{profile['id']}", json={"role": "member"}).raise_for_status()
+    tid = owner.post(project + "/tasks", json={"title": "Проверка"}).json()["id"]
+    assert admin.delete(f"/tasks/{tid}?version=1").status_code == 403

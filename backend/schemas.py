@@ -61,6 +61,18 @@ class User(BaseModel):
     email: str
 
 
+class Member(User):
+    role: Literal["owner", "admin", "member"]
+
+
+class RoleChange(Input):
+    role: Literal["member", "admin"]
+
+
+class MemberInvite(Invitation):
+    role: Literal["member", "admin"] = "member"
+
+
 class ProjectInput(Input):
     name: Annotated[str, trimmed(80)]
 
@@ -110,6 +122,6 @@ class PublicComment(BaseModel):
 
 class Board(BaseModel):
     project: Project
-    members: list[User]
+    members: list[Member]
     tasks: list[Task]
     comments: list[PublicComment]

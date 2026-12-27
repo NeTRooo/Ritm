@@ -9,34 +9,49 @@ from .models import DB, Account, Comment, Membership, Project, Task
 from .schemas import (
     Board,
     CommentInput,
-    Invitation,
+    Member,
+    MemberInvite,
+    RoleChange,
     ProjectInput,
     PublicComment,
     TaskInput,
     TaskPatch,
-    User,
 )
 
 router = APIRouter()
 
 
-def access(db: Session, pid: int, user: Account, *, owner=False, read=False) -> Project:
+def project_role(project: Project, link: Membership) -> str:
+    if project.owner_id == link.user_id:
+        return "owner"
+    return "admin" if link.is_admin else "member"
+
+
+def public_member(project: Project, person: Account, link: Membership) -> Member:
+    return Member(id=person.id, email=person.email, name=person.name,
+                  role=project_role(project, link))
+
+
+def access(db: Session, pid: int, user: Account, *, owner=False, manage=False, read=False) -> Project:
     # Изменения одного проекта выполняются последовательно. Чтения совместимы.
     project = db.exec(
         select(Project).where(Project.id == pid).with_for_update(read=read)
     ).first()
-    if not project or not db.get(Membership, (pid, user.id)):
+    link = db.get(Membership, (pid, user.id))
+    if not project or not link:
         raise HTTPException(404, "Проект недоступен")
     if owner and project.owner_id != user.id:
         raise HTTPException(403, "Требуются права владельца")
+    if manage and project_role(project, link) == "member":
+        raise HTTPException(403, "Требуются права администратора проекта")
     return project
 
 
-def task_access(db: Session, tid: int, user: Account, version: int | None = None) -> Task:
+def task_access(db: Session, tid: int, user: Account, version: int | None = None, *, manage=False) -> Task:
     pid = db.exec(select(Task.project_id).where(Task.id == tid)).first()
     if pid is None:
         raise HTTPException(404, "Задача не найдена")
-    access(db, pid, user)
+    access(db, pid, user, manage=manage)
     task = db.get(Task, tid)
     if not task:
         raise HTTPException(404, "Задача не найдена")
@@ -90,7 +105,7 @@ def delete_project(pid: int, db: DB, user: Actor):
 def board(pid: int, db: DB, user: Actor):
     project = access(db, pid, user, read=True)
     members = db.exec(
-        select(Account)
+        select(Account, Membership)
         .join(Membership)
         .where(Membership.project_id == pid)
         .order_by(Account.id)
@@ -106,24 +121,38 @@ def board(pid: int, db: DB, user: Actor):
     ).all()
     return {
         "project": project,
-        "members": members,
+        "members": [public_member(project, person, link) for person, link in members],
         "tasks": tasks,
         "comments": [dict(**c.model_dump(), author_name=name) for c, name in rows],
     }
 
 
-@router.post("/projects/{pid}/members", response_model=User)
-def add_member(pid: int, data: Invitation, db: DB, user: Actor):
-    access(db, pid, user, owner=True)
+@router.post("/projects/{pid}/members", response_model=Member)
+def add_member(pid: int, data: MemberInvite, db: DB, user: Actor):
+    project = access(db, pid, user, manage=True, owner=data.role == "admin")
     member = db.exec(select(Account).where(Account.email == data.email)).first()
     if not member:
         raise HTTPException(404, "Сначала участнику нужно зарегистрироваться")
     if db.get(Membership, (pid, member.id)):
         raise HTTPException(409, "Участник уже в проекте")
-    db.add(Membership(project_id=pid, user_id=member.id))
+    link = Membership(project_id=pid, user_id=member.id, is_admin=data.role == "admin")
+    db.add(link)
     db.flush()
     commit_change(db, pid)
-    return member
+    return public_member(project, member, link)
+
+
+@router.patch("/projects/{pid}/members/{uid}")
+def change_role(pid: int, uid: int, data: RoleChange, db: DB, user: Actor):
+    project = access(db, pid, user, owner=True)
+    if uid == project.owner_id:
+        raise HTTPException(403, "Нельзя изменить роль владельца")
+    link = db.get(Membership, (pid, uid))
+    if not link:
+        raise HTTPException(404, "Участник не найден")
+    link.is_admin = data.role == "admin"
+    commit_change(db, pid)
+    return {"role": data.role}
 
 
 @router.delete("/projects/{pid}/members/{uid}")
@@ -166,7 +195,7 @@ def patch_task(tid: int, data: TaskPatch, db: DB, user: Actor) -> Task:
 
 @router.delete("/tasks/{tid}")
 def delete_task(tid: int, version: int, db: DB, user: Actor):
-    task = task_access(db, tid, user, version)
+    task = task_access(db, tid, user, version, manage=True)
     db.delete(task)
     commit_change(db, task.project_id)
     return {"ok": True}
