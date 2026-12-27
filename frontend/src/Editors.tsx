@@ -3,6 +3,7 @@ import { Plus, Trash2, UserMinus, SendHorizontal } from "lucide-react";
 import {
   api,
   statuses,
+  canManage,
   priorities,
   type Project,
   type Board,
@@ -325,7 +326,7 @@ export function TaskEditor({
           warning
         )}
         <footer>
-          {task && (
+          {task && canManage(board, user) && (
             <button
               disabled={pending || stale}
               type="button"
