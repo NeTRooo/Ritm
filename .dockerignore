@@ -1,0 +1,8 @@
+*
+!backend/
+!frontend/
+**/__pycache__
+**/.env*
+**/node_modules
+**/dist
+**/.vite
