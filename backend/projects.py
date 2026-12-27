@@ -145,7 +145,7 @@ def add_member(pid: int, data: MemberInvite, db: DB, user: Actor):
     db.add(link)
     db.flush()
     role = "Администратор" if link.is_admin else "Участник"
-    record(db, pid, user, "team", "Добавление в команду", f"{member.name} · {role}")
+    record(db, pid, user, "team", "Добавление в команду", f"{member.name} · {role}", target=member.id)
     commit_change(db, pid)
     return public_member(project, member, link)
 
@@ -160,7 +160,7 @@ def change_role(pid: int, uid: int, data: RoleChange, db: DB, user: Actor):
         raise HTTPException(404, "Участник не найден")
     if link.is_admin != (data.role == "admin"):
         role = "Администратор" if data.role == "admin" else "Участник"
-        record(db, pid, user, "team", "Изменение роли", f"{db.get(Account, uid).name} → {role}")
+        record(db, pid, user, "team", "Изменение роли", f"{db.get(Account, uid).name} → {role}", target=uid)
     link.is_admin = data.role == "admin"
     commit_change(db, pid)
     return {"role": data.role}
@@ -204,9 +204,10 @@ def patch_task(tid: int, data: TaskPatch, db: DB, user: Actor) -> Task:
     check_assignee(db, task.project_id, data.assignee_id)
     changes = data.model_dump(exclude_unset=True, exclude={"version"})
     detail = describe(db, task, changes)
+    previous = task.assignee_id
     task.sqlmodel_update(changes)
     if detail:
-        record(db, task.project_id, user, "task", f"Изменена задача «{task.title}»", detail, task)
+        record(db, task.project_id, user, "task", f"Изменена задача «{task.title}»", detail, task, target=previous)
     task.version += 1
     commit_change(db, task.project_id)
     return task
@@ -215,7 +216,7 @@ def patch_task(tid: int, data: TaskPatch, db: DB, user: Actor) -> Task:
 @router.delete("/tasks/{tid}")
 def delete_task(tid: int, version: int, db: DB, user: Actor):
     task = task_access(db, tid, user, version, manage=True)
-    record(db, task.project_id, user, "task", f"Удалена задача «{task.title}»")
+    record(db, task.project_id, user, "task", f"Удалена задача «{task.title}»", target=task.assignee_id)
     db.delete(task)
     commit_change(db, task.project_id)
     return {"ok": True}
