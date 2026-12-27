@@ -47,11 +47,11 @@ def access(db: Session, pid: int, user: Account, *, owner=False, manage=False, r
     return project
 
 
-def task_access(db: Session, tid: int, user: Account, version: int | None = None) -> Task:
+def task_access(db: Session, tid: int, user: Account, version: int | None = None, *, manage=False) -> Task:
     pid = db.exec(select(Task.project_id).where(Task.id == tid)).first()
     if pid is None:
         raise HTTPException(404, "Задача не найдена")
-    access(db, pid, user)
+    access(db, pid, user, manage=manage)
     task = db.get(Task, tid)
     if not task:
         raise HTTPException(404, "Задача не найдена")
@@ -195,7 +195,7 @@ def patch_task(tid: int, data: TaskPatch, db: DB, user: Actor) -> Task:
 
 @router.delete("/tasks/{tid}")
 def delete_task(tid: int, version: int, db: DB, user: Actor):
-    task = task_access(db, tid, user, version)
+    task = task_access(db, tid, user, version, manage=True)
     db.delete(task)
     commit_change(db, task.project_id)
     return {"ok": True}
