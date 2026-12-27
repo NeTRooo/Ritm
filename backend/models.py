@@ -21,6 +21,12 @@ class Account(SQLModel, table=True):
     password_hash: str
 
 
+class DirectoryIdentity(SQLModel, table=True):
+    __tablename__ = "directory_identity"
+    user_id: int = Field(primary_key=True, foreign_key="account.id", ondelete="CASCADE")
+    subject: str = Field(unique=True)
+
+
 class Login(SQLModel, table=True):
     digest: str = Field(primary_key=True, max_length=64)
     user_id: int = Field(foreign_key="account.id", ondelete="CASCADE")
