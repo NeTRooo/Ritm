@@ -100,7 +100,8 @@ export function useConnection(refresh: () => void) {
         if (closed) return;
         const { type } = JSON.parse(data);
         if (type === "ready") setOnline(true);
-        if (type === "changed" || type === "ready") refresh();
+        if (type === "changed" || type === "inbox" || type === "ready")
+          refresh();
       };
       socket.onclose = () => {
         if (closed) return;

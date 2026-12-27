@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Brand, Avatar } from "./shared";
 import { api, useConnection, type Board, type Project, type User } from "./api";
+import Inbox from "./Inbox";
 import Activity from "./Activity";
 import { Team, ProjectEditor, TaskEditor } from "./Editors";
 import Tasks from "./Tasks";
@@ -42,6 +43,7 @@ export default function Workspace({
   const [toggle, setToggle] = useState(false);
   const [create, setCreate] = useState(0);
   const selected = useRef<number | undefined>(undefined);
+  const jump = useRef<number | null>(null);
   const revision = useRef(0);
   const refresh = useCallback(async () => {
     // A slower request from a previous project must never replace a newer snapshot.
@@ -57,6 +59,12 @@ export default function Workspace({
         setPanel((p) => (p === "new" ? p : null));
         setOpened(undefined);
         selected.current = id;
+      }
+      if (jump.current !== null) {
+        const target = next?.tasks.find((t) => t.id === jump.current);
+        if (target) setOpened(target);
+        else setError("Задача больше недоступна");
+        jump.current = null;
       }
       setProjects(list);
       setBoard(next);
@@ -75,7 +83,8 @@ export default function Workspace({
     setToggle(false);
     setPanel(which);
   }
-  function choose(id?: number) {
+  function choose(id?: number, taskId: number | null = null) {
+    jump.current = taskId;
     selected.current = id;
     setView("board");
     setOpened(undefined);
@@ -218,6 +227,7 @@ export default function Workspace({
           >
             {online ? "В сети" : "Нет связи"}
           </span>
+          <Inbox projects={projects} go={choose} refresh={refresh} />
           {board && team}
         </div>
         {error && (
