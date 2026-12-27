@@ -90,3 +90,13 @@ CREATE TABLE activity (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 CREATE INDEX ix_activity_project_id ON activity(project_id);
+
+CREATE TABLE notification (
+    id SERIAL PRIMARY KEY,
+    project_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    activity_id INTEGER NOT NULL REFERENCES activity(id) ON DELETE CASCADE,
+    is_read BOOLEAN NOT NULL,
+    FOREIGN KEY(project_id, user_id) REFERENCES membership(project_id, user_id) ON DELETE CASCADE
+);
+CREATE INDEX ix_notification_inbox ON notification(user_id,id);

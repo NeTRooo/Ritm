@@ -114,3 +114,63 @@ button.event-row:hover {
     font-size: 18px;
   }
 }
+.top .bell {
+  position: relative;
+  margin: 0 0 0 2px;
+}
+.bell > span {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  padding: 1px 5px;
+  background: var(--blue);
+  color: white;
+  font-size: 11px;
+  font-weight: 650;
+  border-radius: 20px;
+  box-shadow: 0 0 0 2px white;
+}
+.inbox-tabs {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.inbox-tabs button {
+  font-size: 14px;
+  padding: 0 8px;
+  height: 40px;
+}
+.inbox-explain,
+.read-all {
+  font-size: 13px;
+  margin: 0 0 14px auto;
+}
+.inbox-explain {
+  color: var(--muted);
+}
+.unread {
+  background: #f0f5ff;
+  border-color: #cddfff;
+}
+.unread:after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.late {
+  color: #bc2844;
+}
+@media (max-width: 470px) {
+  .top .signal {
+    font-size: 0;
+    gap: 0;
+  }
+  .inbox-tabs {
+    gap: 2px;
+  }
+  .inbox-tabs button {
+    font-size: 13px;
+  }
+}

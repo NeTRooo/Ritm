@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import URL, CheckConstraint, DateTime
+from sqlalchemy import URL, CheckConstraint, DateTime, ForeignKeyConstraint, Index
 from sqlmodel import Field, Session, SQLModel, create_engine
 
 
@@ -103,3 +103,16 @@ class Activity(SQLModel, table=True):
     detail: str = ""
     task_id: int | None = Field(default=None, foreign_key="task.id", ondelete="SET NULL")
     created_at: datetime = Field(default_factory=now, sa_type=DateTime(timezone=True))
+
+
+class Notification(SQLModel, table=True):
+    __table_args__ = (
+        ForeignKeyConstraint(["project_id", "user_id"],
+                             ["membership.project_id", "membership.user_id"], ondelete="CASCADE"),
+        Index("ix_notification_inbox", "user_id", "id"),
+    )
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int
+    user_id: int
+    activity_id: int = Field(foreign_key="activity.id", ondelete="CASCADE")
+    is_read: bool = False

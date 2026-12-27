@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
-from . import auth, events, projects
+from . import auth, events, projects, inbox
 from .models import DB, engine
 
 
@@ -49,7 +49,7 @@ def health(db: DB):
     return {"ok": True}
 
 
-for router in (auth.router, projects.router, events.router):
+for router in (auth.router, projects.router, events.router, inbox.router):
     app.include_router(router, prefix="/api")
 
 dist = Path(__file__).resolve().parents[1] / "frontend/dist"
