@@ -277,7 +277,7 @@ export default function Workspace({
         )}
       </main>
       {panel === "team" && board && (
-        <Team board={board} canEdit={owner} close={close} refresh={refresh} />
+        <Team board={board} user={user} close={close} refresh={refresh} />
       )}
       {(panel === "new" || (panel === "settings" && board)) && (
         <ProjectEditor
