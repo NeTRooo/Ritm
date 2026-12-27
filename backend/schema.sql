@@ -27,6 +27,7 @@ CREATE TABLE project (
 );
 
 CREATE TABLE membership (
+    is_admin BOOLEAN DEFAULT false NOT NULL,
     project_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
     PRIMARY KEY (project_id, user_id),

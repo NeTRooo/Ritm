@@ -34,6 +34,7 @@ class Project(SQLModel, table=True):
 
 
 class Membership(SQLModel, table=True):
+    is_admin: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     project_id: int = Field(foreign_key="project.id", ondelete="CASCADE", primary_key=True)
     user_id: int = Field(foreign_key="account.id", primary_key=True, index=True)
 
