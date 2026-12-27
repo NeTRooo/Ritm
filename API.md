@@ -1,0 +1,24 @@
+# HTTP и WebSocket API «Ритм»
+
+Запросы к тому же источнику, JSON, префикс /api, сессия в HttpOnly cookie. При ошибке {"detail":"текст на русском"}. Все id целые.
+
+- POST /register {name,email,password} → User {id,name,email}, вход автоматически. Имя 1–64, пароль 8–128.
+- POST /login {email,password} → User
+- POST /logout → {ok:true}
+- GET /me → User или 401
+- GET /projects → Project[] в порядке создания. Project {id,name,owner_id}
+- POST /projects {name} → Project, имя 1–80
+- PATCH /projects/{id} {name} → Project (владелец)
+- DELETE /projects/{id} → {ok:true} (владелец)
+- GET /projects/{id} → {project:Project,members:User[],tasks:Task[],comments:Comment[]}, в порядке id
+- POST /projects/{id}/members {email} → User (владелец добавляет зарегистрированного)
+- DELETE /projects/{id}/members/{user_id} → {ok:true} (владелец исключает, задачи остаются без исполнителя)
+- POST /projects/{id}/tasks {title,description?,status?,priority?,assignee_id?,due_date?,label?} → Task
+- PATCH /tasks/{id} {version, ...любые поля как при создании} → Task, при устаревшей версии 409
+- DELETE /tasks/{id}?version=1 → {ok:true}
+- POST /tasks/{id}/comments {text} → Comment {id,task_id,author_id,author_name,text,created_at}. Текст 1–2000.
+- WS /api/ws после входа, подписка на все свои проекты. При подключении {"type":"ready"}, после любых изменений включая собственные {"type":"changed","project_id":1}. Заново запросить проекты и актуальную доску. При переподключении также обновить данные.
+
+Task {id,project_id,title,description,status,priority,assignee_id,due_date,label,version,created_at}. title 1–160, description до 5000 (по умолчанию ""), status "todo" (по умолчанию) | "progress" | "review" | "done", priority "low" | "medium" (по умолчанию) | "high", assignee_id число или null, due_date YYYY-MM-DD или null, label до 30 символов (по умолчанию ""), version число от 1, created_at в ISO UTC.
+
+Демонстрационные учётные записи demo@example.com и team@example.com с паролем Demo2026! создаются командой docker compose exec app python -m backend.seed. Порт приложения 8088.

@@ -1,0 +1,181 @@
+"""Операции с доской, её участниками и задачами."""
+
+from fastapi import APIRouter, HTTPException
+from sqlmodel import Session, select, update
+
+from .auth import Actor
+from .events import commit_change
+from .models import DB, Account, Comment, Membership, Project, Task
+from .schemas import (
+    Board,
+    CommentInput,
+    Invitation,
+    ProjectInput,
+    PublicComment,
+    TaskInput,
+    TaskPatch,
+    User,
+)
+
+router = APIRouter()
+
+
+def access(db: Session, pid: int, user: Account, *, owner=False, read=False) -> Project:
+    # Изменения одного проекта выполняются последовательно. Чтения совместимы.
+    project = db.exec(
+        select(Project).where(Project.id == pid).with_for_update(read=read)
+    ).first()
+    if not project or not db.get(Membership, (pid, user.id)):
+        raise HTTPException(404, "Проект недоступен")
+    if owner and project.owner_id != user.id:
+        raise HTTPException(403, "Требуются права владельца")
+    return project
+
+
+def task_access(db: Session, tid: int, user: Account, version: int | None = None) -> Task:
+    pid = db.exec(select(Task.project_id).where(Task.id == tid)).first()
+    if pid is None:
+        raise HTTPException(404, "Задача не найдена")
+    access(db, pid, user)
+    task = db.get(Task, tid)
+    if not task:
+        raise HTTPException(404, "Задача не найдена")
+    if version is not None and version != task.version:
+        raise HTTPException(409, "Задача уже изменена. Откройте её заново.")
+    return task
+
+
+def check_assignee(db: Session, pid: int, uid: int | None):
+    if uid is not None and not db.get(Membership, (pid, uid)):
+        raise HTTPException(422, "Исполнитель не входит в проект")
+
+
+@router.get("/projects")
+def projects(db: DB, user: Actor) -> list[Project]:
+    return db.exec(
+        select(Project)
+        .join(Membership)
+        .where(Membership.user_id == user.id)
+        .order_by(Project.id)
+    ).all()
+
+
+@router.post("/projects")
+def create_project(data: ProjectInput, db: DB, user: Actor) -> Project:
+    project = Project(name=data.name, owner_id=user.id)
+    db.add(project)
+    db.flush()
+    db.add(Membership(project_id=project.id, user_id=user.id))
+    db.flush()
+    commit_change(db, project.id)
+    return project
+
+
+@router.patch("/projects/{pid}")
+def rename_project(pid: int, data: ProjectInput, db: DB, user: Actor) -> Project:
+    project = access(db, pid, user, owner=True)
+    project.name = data.name
+    commit_change(db, pid)
+    return project
+
+
+@router.delete("/projects/{pid}")
+def delete_project(pid: int, db: DB, user: Actor):
+    db.delete(access(db, pid, user, owner=True))
+    commit_change(db, pid)
+    return {"ok": True}
+
+
+@router.get("/projects/{pid}", response_model=Board)
+def board(pid: int, db: DB, user: Actor):
+    project = access(db, pid, user, read=True)
+    members = db.exec(
+        select(Account)
+        .join(Membership)
+        .where(Membership.project_id == pid)
+        .order_by(Account.id)
+    ).all()
+    tasks = db.exec(select(Task).where(Task.project_id == pid).order_by(Task.id)).all()
+    rows = db.exec(
+        select(Comment, Account.name)
+        .select_from(Comment)
+        .join(Account, Account.id == Comment.author_id)
+        .join(Task, Task.id == Comment.task_id)
+        .where(Task.project_id == pid)
+        .order_by(Comment.id)
+    ).all()
+    return {
+        "project": project,
+        "members": members,
+        "tasks": tasks,
+        "comments": [dict(**c.model_dump(), author_name=name) for c, name in rows],
+    }
+
+
+@router.post("/projects/{pid}/members", response_model=User)
+def add_member(pid: int, data: Invitation, db: DB, user: Actor):
+    access(db, pid, user, owner=True)
+    member = db.exec(select(Account).where(Account.email == data.email)).first()
+    if not member:
+        raise HTTPException(404, "Сначала участнику нужно зарегистрироваться")
+    if db.get(Membership, (pid, member.id)):
+        raise HTTPException(409, "Участник уже в проекте")
+    db.add(Membership(project_id=pid, user_id=member.id))
+    db.flush()
+    commit_change(db, pid)
+    return member
+
+
+@router.delete("/projects/{pid}/members/{uid}")
+def remove_member(pid: int, uid: int, db: DB, user: Actor):
+    project = access(db, pid, user, owner=True)
+    if uid == project.owner_id:
+        raise HTTPException(403, "Нельзя исключить владельца")
+    link = db.get(Membership, (pid, uid))
+    if not link:
+        raise HTTPException(404, "Участник не найден")
+    db.exec(
+        update(Task)
+        .where(Task.project_id == pid, Task.assignee_id == uid)
+        .values(assignee_id=None, version=Task.version + 1)
+    )
+    db.delete(link)
+    commit_change(db, pid, removed=uid)
+    return {"ok": True}
+
+
+@router.post("/projects/{pid}/tasks")
+def create_task(pid: int, data: TaskInput, db: DB, user: Actor) -> Task:
+    access(db, pid, user)
+    check_assignee(db, pid, data.assignee_id)
+    task = Task(project_id=pid, **data.model_dump())
+    db.add(task)
+    commit_change(db, pid)
+    return task
+
+
+@router.patch("/tasks/{tid}")
+def patch_task(tid: int, data: TaskPatch, db: DB, user: Actor) -> Task:
+    task = task_access(db, tid, user, data.version)
+    check_assignee(db, task.project_id, data.assignee_id)
+    task.sqlmodel_update(data.model_dump(exclude_unset=True, exclude={"version"}))
+    task.version += 1
+    commit_change(db, task.project_id)
+    return task
+
+
+@router.delete("/tasks/{tid}")
+def delete_task(tid: int, version: int, db: DB, user: Actor):
+    task = task_access(db, tid, user, version)
+    db.delete(task)
+    commit_change(db, task.project_id)
+    return {"ok": True}
+
+
+@router.post("/tasks/{tid}/comments", response_model=PublicComment)
+def comment(tid: int, data: CommentInput, db: DB, user: Actor):
+    task = task_access(db, tid, user)
+    entry = Comment(task_id=tid, author_id=user.id, text=data.text)
+    db.add(entry)
+    commit_change(db, task.project_id)
+    return dict(**entry.model_dump(), author_name=user.name)

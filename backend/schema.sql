@@ -1,0 +1,73 @@
+-- Схема PostgreSQL из моделей backend/models.py. Приложение создаёт её при первом запуске.
+CREATE TABLE account (
+    id SERIAL NOT NULL,
+    name VARCHAR(64) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    password_hash VARCHAR NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE (email)
+);
+
+CREATE TABLE login (
+    digest VARCHAR(64) NOT NULL,
+    user_id INTEGER NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (digest),
+    FOREIGN KEY(user_id) REFERENCES account (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_login_expires_at ON login (expires_at);
+
+CREATE TABLE project (
+    id SERIAL NOT NULL,
+    name VARCHAR(80) NOT NULL,
+    owner_id INTEGER NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY(owner_id) REFERENCES account (id)
+);
+
+CREATE TABLE membership (
+    project_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    PRIMARY KEY (project_id, user_id),
+    FOREIGN KEY(project_id) REFERENCES project (id) ON DELETE CASCADE,
+    FOREIGN KEY(user_id) REFERENCES account (id)
+);
+
+CREATE INDEX ix_membership_user_id ON membership (user_id);
+
+CREATE TABLE task (
+    id SERIAL NOT NULL,
+    project_id INTEGER NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    description VARCHAR NOT NULL,
+    status VARCHAR NOT NULL,
+    priority VARCHAR NOT NULL,
+    assignee_id INTEGER,
+    due_date DATE,
+    label VARCHAR(30) NOT NULL,
+    version INTEGER NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CHECK (status IN ('todo','progress','review','done')),
+    CHECK (priority IN ('low','medium','high')),
+    CHECK (version > 0),
+    FOREIGN KEY(project_id) REFERENCES project (id) ON DELETE CASCADE,
+    FOREIGN KEY(assignee_id) REFERENCES account (id)
+);
+
+CREATE INDEX ix_task_project_id ON task (project_id);
+
+CREATE TABLE comment (
+    id SERIAL NOT NULL,
+    task_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    text VARCHAR NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY(task_id) REFERENCES task (id) ON DELETE CASCADE,
+    FOREIGN KEY(author_id) REFERENCES account (id)
+);
+
+CREATE INDEX ix_comment_task_id ON comment (task_id);
+
