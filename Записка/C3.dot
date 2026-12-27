@@ -1,0 +1,3 @@
+digraph G {graph[bgcolor="white",pad=.12,ranksep=.42,nodesep=.32]; node[shape=box,style="filled,rounded",fillcolor="#eff3fc",color="#40507a",fontname="Arial",fontsize=13,margin=".16,.10"]; edge[color="#344463",fontname="Arial",fontsize=11,arrowsize=.7];
+a[label="Маршруты FastAPI\n[HTTP]"]; b[label="Проверка сеанса\nи членства"]; c[label="Операции с доской\n[SQLModel]"]; d[label="Активные соединения\n[WebSocket]"]; e[label="PostgreSQL",shape=cylinder]
+a->b[label="  Доступ"]; a->c[label="  Изменение"]; a->d[label="  После фиксации"]; b->e; c->e[dir=both]; d->b[style=dashed,label="  Авторизация"]}

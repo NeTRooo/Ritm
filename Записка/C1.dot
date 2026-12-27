@@ -1,0 +1,5 @@
+digraph G {graph[bgcolor="white",pad=.12,ranksep=.42,nodesep=.32]; node[shape=box,style="filled,rounded",fillcolor="#eff3fc",color="#40507a",fontname="Arial",fontsize=13,margin=".16,.10"]; edge[color="#344463",fontname="Arial",fontsize=11,arrowsize=.7];
+a[label="Владелец проекта\n[Человек]"]; b[label="Участник команды\n[Человек]"]
+c[label="Ритм   [Программная система]\nОбщая доска и обсуждения",fillcolor="#d6e5ff"]
+a->c[label="  Ведёт проект, меняет состав  "]; b->c[label="  Обновляет задачи, отвечает  "]
+}

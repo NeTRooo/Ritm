@@ -1,0 +1,3 @@
+digraph G {graph[bgcolor="white",pad=.12,ranksep=.42,nodesep=.32]; node[shape=box,style="filled,rounded",fillcolor="#eff3fc",color="#40507a",fontname="Arial",fontsize=13,margin=".16,.10"]; edge[color="#344463",fontname="Arial",fontsize=11,arrowsize=.7];rankdir=TB; node[shape=record,style=filled];
+a[label="{account|PK id • email • name}"]; b[label="{login|FK user_id | срок сеанса}"]; c[label="{project|PK id • name | FK owner_id}"]; d[label="{membership|FK user_id | FK project_id}"]; e[label="{task|PK id • version | FK project_id | FK assignee_id ?}"]; f[label="{comment|PK id • text | FK task_id | FK author_id}"];
+a->b; a->c; a->d; c->d; c->e; a->e; a->f; e->f}

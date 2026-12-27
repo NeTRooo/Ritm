@@ -1,0 +1,5 @@
+digraph G {graph[bgcolor="white",pad=.12,ranksep=.42,nodesep=.32]; node[shape=box,style="filled,rounded",fillcolor="#eff3fc",color="#40507a",fontname="Arial",fontsize=13,margin=".16,.10"]; edge[color="#344463",fontname="Arial",fontsize=11,arrowsize=.7];rankdir=LR;
+a[label="Браузер\n[React, TypeScript]\nСостояние экрана"];
+b[label="Сервер\n[FastAPI]\nПроверка прав"];
+c[label="Хранилище\n[PostgreSQL]\nЗаписи проекта",shape=cylinder]
+a->b[label="  HTTP / JSON  "]; b->a[label="  WebSocket  "]; b->c[label="  SQL  ",dir=both]}

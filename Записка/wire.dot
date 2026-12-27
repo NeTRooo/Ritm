@@ -1,0 +1,3 @@
+digraph G {graph[bgcolor="white",pad=.12,ranksep=.42,nodesep=.32]; node[shape=box,style="filled,rounded",fillcolor="#eff3fc",color="#40507a",fontname="Arial",fontsize=13,margin=".16,.10"]; edge[color="#344463",fontname="Arial",fontsize=11,arrowsize=.7];node[shape=record,style=filled]; 
+a[label="{ Проекты | { Выбор проекта • Участники | Поиск • Фильтры • Новая задача | { План | В работе | Проверка | Готово } } }"];
+b[label="{ Карточка задачи | {Поля задачи | Обсуждение} | Сохранение }"]; a->b[label="  Выбор задачи"]; b->a[label="  Закрытие"]}
