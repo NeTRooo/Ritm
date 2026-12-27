@@ -20,6 +20,14 @@ services:
     environment:
       DB_PASSWORD: ${DB_PASSWORD:-ritm_local}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      LDAP_HOST: ${LDAP_HOST:-}
+      LDAP_PORT: ${LDAP_PORT:-636}
+      LDAP_BASE_DN: ${LDAP_BASE_DN:-}
+      LDAP_BIND_DN: ${LDAP_BIND_DN:-}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
+      LDAP_ID_ATTRIBUTE: ${LDAP_ID_ATTRIBUTE:-entryUUID}
+      LDAP_CA_FILE: ${LDAP_CA_FILE:-}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-1}
     depends_on:
       db:
         condition: service_healthy
