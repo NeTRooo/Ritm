@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
 from . import auth, events, projects
@@ -14,6 +15,12 @@ from .models import DB, engine
 @asynccontextmanager
 async def lifespan(app):
     SQLModel.metadata.create_all(engine)
+    # Обновляем существующие доски без пересоздания тома PostgreSQL.
+    with engine.begin() as conn:
+        conn.execute(text(
+            "ALTER TABLE membership ADD COLUMN IF NOT EXISTS "
+            "is_admin BOOLEAN NOT NULL DEFAULT false"
+        ))
     yield
     engine.dispose()
 

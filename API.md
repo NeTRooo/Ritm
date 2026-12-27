@@ -10,15 +10,23 @@
 - POST /projects {name} → Project, имя 1–80
 - PATCH /projects/{id} {name} → Project (владелец)
 - DELETE /projects/{id} → {ok:true} (владелец)
-- GET /projects/{id} → {project:Project,members:User[],tasks:Task[],comments:Comment[]}, в порядке id
-- POST /projects/{id}/members {email} → User (владелец добавляет зарегистрированного)
+- GET /projects/{id} → {project:Project,members:Member[],tasks:Task[],comments:Comment[]}, в порядке id
+- POST /projects/{id}/members {email,role?} → Member. Владелец назначает admin или member, администратор добавляет только member. По умолчанию member.
 - DELETE /projects/{id}/members/{user_id} → {ok:true} (владелец исключает, задачи остаются без исполнителя)
 - POST /projects/{id}/tasks {title,description?,status?,priority?,assignee_id?,due_date?,label?} → Task
 - PATCH /tasks/{id} {version, ...любые поля как при создании} → Task, при устаревшей версии 409
-- DELETE /tasks/{id}?version=1 → {ok:true}
+- DELETE /tasks/{id}?version=1 → {ok:true} (владелец или администратор)
 - POST /tasks/{id}/comments {text} → Comment {id,task_id,author_id,author_name,text,created_at}. Текст 1–2000.
 - WS /api/ws после входа, подписка на все свои проекты. При подключении {"type":"ready"}, после любых изменений включая собственные {"type":"changed","project_id":1}. Заново запросить проекты и актуальную доску. При переподключении также обновить данные.
 
 Task {id,project_id,title,description,status,priority,assignee_id,due_date,label,version,created_at}. title 1–160, description до 5000 (по умолчанию ""), status "todo" (по умолчанию) | "progress" | "review" | "done", priority "low" | "medium" (по умолчанию) | "high", assignee_id число или null, due_date YYYY-MM-DD или null, label до 30 символов (по умолчанию ""), version число от 1, created_at в ISO UTC.
 
 Демонстрационные учётные записи demo@example.com и team@example.com с паролем Demo2026! создаются командой docker compose exec app python -m backend.seed. Порт приложения 8088.
+
+## Роли в проекте
+
+Member содержит поля User и role (owner, admin или member). Владелец определяется по project.owner_id. Роль действует только в выбранном проекте.
+
+PATCH /api/projects/{id}/members/{user_id} с телом `{"role":"admin"}` или `{"role":"member"}` возвращает новую роль. Запрос доступен только владельцу для другого участника. Изменения рассылаются через WebSocket. Повторный вход не нужен.
+
+Все участники могут создавать, редактировать и обсуждать задачи. Удалять их могут только owner и admin. Исключать участников, менять роли и настройки проекта может только owner.
