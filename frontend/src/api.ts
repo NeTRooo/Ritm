@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 
 export type User = { id: number; name: string; email: string };
+export type Member = User & { role: "owner" | "admin" | "member" };
+export const roleNames = {
+  owner: "Владелец",
+  admin: "Администратор",
+  member: "Участник",
+};
+export function canManage(board: Board, user: User) {
+  const role = board.members.find((m) => m.id === user.id)?.role;
+  return role === "owner" || role === "admin";
+}
 export type Project = { id: number; name: string; owner_id: number };
 export const statuses = {
   todo: "К выполнению",
@@ -34,7 +44,7 @@ export type Reply = {
 };
 export type Board = {
   project: Project;
-  members: User[];
+  members: Member[];
   tasks: Task[];
   comments: Reply[];
 };
