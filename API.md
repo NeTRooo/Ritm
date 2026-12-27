@@ -34,7 +34,7 @@ PATCH /api/projects/{id}/members/{user_id} с телом `{"role":"admin"}` ил
 ## Авторизация через каталог
 
 - GET /api/auth/options → {ldap:boolean,registration:boolean}. Параметры подключения не раскрываются.
-- POST /api/login/ldap {email,password} → User и cookie sid. Ответы при отказе — 401 для неверных данных, 404 для выключенного входа, 409 при конфликте профилей, 503 при недоступности каталога.
+- POST /api/login/ldap {login,password} → User и cookie sid. Прежнее поле email принимается вместо login. Почта профиля приходит из каталога. В объектах Member поле department содержит отдел либо null. Ответы при отказе — 401 для неверных данных, 404 для выключенного входа, 409 при конфликте профилей, 503 при недоступности каталога.
 - POST /api/register возвращает 403, если ALLOW_REGISTRATION=0. Вход в существующую локальную запись по-прежнему доступен через POST /api/login.
 
 ## Журнал активности
