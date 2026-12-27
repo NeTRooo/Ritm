@@ -1,4 +1,4 @@
-"""Проверка корпоративной учётной записи через LDAPS."""
+"""Поиск и проверка корпоративной учётной записи через LDAP."""
 
 import os
 import ssl
@@ -7,7 +7,9 @@ from dataclasses import dataclass
 
 from ldap3 import NONE, SUBTREE, Connection, Server, Tls
 from ldap3.core.exceptions import LDAPException
-from ldap3.utils.conv import escape_filter_chars
+from pydantic import EmailStr, TypeAdapter
+
+from .ldap_config import DirectoryConfig, enabled as enabled
 
 
 class Unavailable(Exception):
@@ -22,19 +24,31 @@ class Denied(Exception):
 class Identity:
     subject: str
     name: str
+    email: str
+    department: str | None = None
 
 
-def enabled() -> bool:
-    return bool(os.getenv("LDAP_HOST"))
+def make_server(config: DirectoryConfig) -> Server:
+    tls = None
+    if config.ssl or config.start_tls:
+        tls = Tls(
+            validate=ssl.CERT_REQUIRED if config.verify else ssl.CERT_NONE,
+            ca_certs_file=(os.getenv("LDAP_CA_FILE") or None) if config.verify else None,
+        )
+    return Server(config.host, port=config.port, use_ssl=config.ssl,
+                  tls=tls, get_info=NONE, connect_timeout=config.timeout)
 
 
 @contextmanager
-def bound(server: Server, dn: str, password: str, *, service=False):
+def bound(server: Server, config: DirectoryConfig, dn: str, password: str, *, service=False):
     if not dn or not password:
         raise Unavailable if service else Denied
     conn = Connection(server, user=dn, password=password, auto_referrals=False,
-                      receive_timeout=5, read_only=True)
+                      receive_timeout=config.timeout, read_only=True)
     try:
+        # Не отправляем учётные данные, пока сервер не подтвердил StartTLS.
+        if config.start_tls and not conn.start_tls():
+            raise Unavailable
         if not conn.bind():
             if not service and conn.result and conn.result.get("result") == 49:
                 raise Denied
@@ -44,20 +58,33 @@ def bound(server: Server, dn: str, password: str, *, service=False):
         conn.unbind()
 
 
-def authenticate(email: str, password: str) -> Identity:
-    try:
-        host = os.environ["LDAP_HOST"]
-        base = os.environ["LDAP_BASE_DN"]
-        attr = os.getenv("LDAP_ID_ATTRIBUTE", "entryUUID")
-        if not host or "/" in host or not base or attr not in {"entryUUID", "objectGUID"}:
+def profile(entry, config: DirectoryConfig) -> Identity:
+    raw = {k.lower(): values for k, values in entry.entry_raw_attributes.items()}
+
+    def field(key: str, required=False):
+        values = raw.get(key.lower(), [])
+        if required and (len(values) != 1 or not values[0]):
             raise Unavailable
-        tls = Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=os.getenv("LDAP_CA_FILE") or None)
-        server = Server(host, port=int(os.getenv("LDAP_PORT", "636")), use_ssl=True,
-                        tls=tls, get_info=NONE, connect_timeout=5)
-        with bound(server, os.environ["LDAP_BIND_DN"], os.environ["LDAP_BIND_PASSWORD"],
+        return values[0] if values else b""
+
+    subject = config.identifier + ":" + field(config.identifier, True).hex()
+    email = TypeAdapter(EmailStr).validate_python(field(config.email, True).decode()).lower()
+    name = field(config.name).decode().strip() or email
+    department = field(config.department).decode().strip()
+    if any("\x00" in value for value in (name, department)) or len(email) > 254:
+        raise Unavailable
+    return Identity(subject, name[:64], email, department[:128] or None)
+
+
+def authenticate(login: str, password: str) -> Identity:
+    try:
+        config = DirectoryConfig.load()
+        server = make_server(config)
+        attributes = {config.name, config.email, config.identifier, config.department} - {""}
+        with bound(server, config, os.environ["LDAP_BIND_DN"], os.environ["LDAP_BIND_PASSWORD"],
                    service=True) as conn:
-            conn.search(base, f"(mail={escape_filter_chars(email)})", SUBTREE,
-                        attributes=["cn", attr], size_limit=2, time_limit=5)
+            conn.search(config.base, config.search_filter(login), SUBTREE,
+                        attributes=sorted(attributes), size_limit=2, time_limit=config.timeout)
             if conn.result["result"] == 4 or len(conn.entries) > 1:
                 raise Denied
             if conn.result["result"] != 0:
@@ -65,14 +92,8 @@ def authenticate(email: str, password: str) -> Identity:
             if not conn.entries:
                 raise Denied
             entry = conn.entries[0]
-            ids = entry[attr].raw_values
-            if len(ids) != 1 or not ids[0]:
-                raise Unavailable
-            subject = attr + ":" + ids[0].hex()
-            name = str(entry["cn"].value or "").strip() or email
             dn = entry.entry_dn
-        # Пароль проверяется отдельным bind от имени найденного пользователя.
-        with bound(server, dn, password):
-            return Identity(subject, name[:64])
+        with bound(server, config, dn, password):
+            return profile(entry, config)
     except (LDAPException, OSError, KeyError, ValueError, OverflowError) as error:
         raise Unavailable from error

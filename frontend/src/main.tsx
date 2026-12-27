@@ -79,13 +79,15 @@ function Auth({
             </label>
           )}
           <label>
-            {ldap ? "Корпоративная почта" : "Электронная почта"}
+            {ldap ? "Логин в каталоге" : "Электронная почта"}
             <input
-              type="email"
-              name="email"
+              type={ldap ? "text" : "email"}
+              name={ldap ? "login" : "email"}
               required
-              autoComplete="email"
-              placeholder="name@example.com"
+              autoComplete={ldap ? "username" : "email"}
+              placeholder={
+                ldap ? "Логин или корпоративная почта" : "name@example.com"
+              }
             />
           </label>
           <label>

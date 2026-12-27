@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     EmailStr,
@@ -47,7 +48,8 @@ class Invitation(Input):
         return value.lower()
 
 
-class DirectoryCredentials(Invitation):
+class DirectoryCredentials(Input):
+    login: Annotated[str, trimmed(254)] = Field(validation_alias=AliasChoices("login", "email"))
     password: str = Field(min_length=1, max_length=512)
 
 
@@ -66,6 +68,7 @@ class User(BaseModel):
 
 
 class Member(User):
+    department: str | None = None
     role: Literal["owner", "admin", "member"]
 
 
