@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Menu,
   History,
+  ChartColumn,
   Users,
   SquareCheck,
   LayoutGrid,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { Brand, Avatar } from "./shared";
 import { api, useConnection, type Board, type Project, type User } from "./api";
+import Analytics from "./Analytics";
 import Inbox from "./Inbox";
 import Activity from "./Activity";
 import { Team, ProjectEditor, TaskEditor } from "./Editors";
@@ -31,7 +33,9 @@ export default function Workspace({
   const [projects, setProjects] = useState<Project[]>([]);
   const [board, setBoard] = useState<Board | null>();
   const [error, setError] = useState("");
-  const [view, setView] = useState<"board" | "mine" | "activity">("board");
+  const [view, setView] = useState<"board" | "mine" | "activity" | "analytics">(
+    "board",
+  );
   const mine = view === "mine";
   const [opened, setOpened] = useState<Board["tasks"][number]>();
   function openTask(id: number) {
@@ -144,6 +148,16 @@ export default function Workspace({
               <History />
               Активность
             </button>
+            <button
+              className={view === "analytics" ? "active" : ""}
+              onClick={() => {
+                setView("analytics");
+                setToggle(false);
+              }}
+            >
+              <ChartColumn />
+              Аналитика
+            </button>
             <button onClick={() => open("team")}>
               <Users />
               Участники
@@ -209,13 +223,15 @@ export default function Workspace({
             Проекты <span>/</span>
           </span>
           <strong>
-            {view === "activity"
-              ? "Активность"
-              : mine
-                ? "Мои задачи"
-                : board
-                  ? "Доска"
-                  : "Проекты"}
+            {view === "analytics"
+              ? "Аналитика"
+              : view === "activity"
+                ? "Активность"
+                : mine
+                  ? "Мои задачи"
+                  : board
+                    ? "Доска"
+                    : "Проекты"}
           </strong>
           <span
             className={"signal" + (online ? " live" : "")}
@@ -286,7 +302,9 @@ export default function Workspace({
                 </button>
               )}
             </header>
-            {view === "activity" ? (
+            {view === "analytics" ? (
+              <Analytics board={board} openTask={openTask} />
+            ) : view === "activity" ? (
               <Activity
                 key={board.project.id}
                 board={board}
