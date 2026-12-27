@@ -57,11 +57,13 @@ async def subscribe(socket: WebSocket):
         connections.pop(socket, None)
 
 
-async def broadcast(recipients: set[str], project_id: int):
+async def broadcast(recipients: set[str], project_id: int | None):
+    message = ({"type": "changed", "project_id": project_id} if project_id is not None
+               else {"type": "inbox"})
     async def send(socket):
         try:
             await asyncio.wait_for(
-                socket.send_json({"type": "changed", "project_id": project_id}), 2
+                socket.send_json(message), 2
             )
         except (OSError, RuntimeError, TimeoutError, WebSocketDisconnect):
             connections.pop(socket, None)
