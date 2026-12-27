@@ -77,3 +77,16 @@ CREATE TABLE comment (
 
 CREATE INDEX ix_comment_task_id ON comment (task_id);
 
+
+CREATE TABLE activity (
+    id SERIAL PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+    actor_id INTEGER NOT NULL REFERENCES account(id),
+    actor_name VARCHAR NOT NULL,
+    kind VARCHAR NOT NULL,
+    summary VARCHAR NOT NULL,
+    detail VARCHAR NOT NULL,
+    task_id INTEGER REFERENCES task(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX ix_activity_project_id ON activity(project_id);
