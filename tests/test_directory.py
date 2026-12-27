@@ -11,6 +11,7 @@ from backend.schemas import Credentials, DirectoryCredentials, Registration
 
 @pytest.fixture()
 def db(monkeypatch):
+    monkeypatch.delenv("LDAP_URL", raising=False)
     engine = create_engine("sqlite://")
     SQLModel.metadata.create_all(engine)
     monkeypatch.setenv("LDAP_HOST", "directory.example.org")

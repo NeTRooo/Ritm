@@ -6,7 +6,7 @@ import httpx
 
 
 def main():
-    email = os.environ["RITM_LDAP_TEST_EMAIL"]
+    login = os.getenv("RITM_LDAP_TEST_LOGIN") or os.environ["RITM_LDAP_TEST_EMAIL"]
     password = os.environ["RITM_LDAP_TEST_PASSWORD"]
     url = os.getenv("RITM_URL", "http://127.0.0.1:8088")
     if httpx.URL(url).scheme != "https" and httpx.URL(url).host not in {"localhost", "127.0.0.1"}:
@@ -15,7 +15,7 @@ def main():
         assert client.get("/auth/options").raise_for_status().json()["ldap"]
         user_id = None
         for _ in range(2):
-            data = {"email": email, "password": password}
+            data = {"login": login, "password": password}
             response = client.post("/login/ldap", json=data).raise_for_status()
             user = response.json()
             assert set(user) == {"id", "email", "name"}
