@@ -3,6 +3,8 @@ import { Plus, Trash2, UserMinus, SendHorizontal } from "lucide-react";
 import {
   api,
   statuses,
+  canManage,
+  roleNames,
   priorities,
   type Project,
   type Board,
@@ -86,15 +88,16 @@ export function ProjectEditor({
 
 export function Team({
   board,
-  canEdit,
+  user,
   close,
   refresh,
-}: Actions & { board: Board; canEdit: boolean }) {
+}: Actions & { board: Board; user: User }) {
   const { submit, warning, pending } = useSubmit();
+  const owner = board.project.owner_id === user.id;
   const path = "/projects/" + board.project.id + "/members";
   return (
     <Modal title="Участники проекта" close={close}>
-      {canEdit && (
+      {canManage(board, user) && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -102,12 +105,22 @@ export function Team({
             submit(async () => {
               await api(path, "POST", {
                 email: new FormData(form).get("email"),
+                role: owner ? new FormData(form).get("role") : "member",
               });
               form.reset();
               refresh();
             });
           }}
         >
+          {owner && (
+            <label>
+              Роль нового участника
+              <select name="role" defaultValue="member">
+                <option value="member">Участник</option>
+                <option value="admin">Администратор</option>
+              </select>
+            </label>
+          )}
           <label>
             Почта зарегистрированного пользователя
             <span className="inline">
@@ -133,10 +146,33 @@ export function Team({
             <strong>{person.name}</strong>
             <small>{person.email}</small>
           </div>
-          {person.id === board.project.owner_id ? (
-            <small>Владелец</small>
-          ) : (
-            canEdit && (
+          {owner && person.role !== "owner" ? (
+            <>
+              <select
+                className="role-picker"
+                aria-label={"Роль " + person.email}
+                value={person.role}
+                disabled={pending}
+                onChange={(e) => {
+                  const role = e.target.value;
+                  if (
+                    role === "admin" &&
+                    !confirm(
+                      "Назначить " +
+                        person.email +
+                        " администратором? Пользователь сможет добавлять участников и удалять задачи.",
+                    )
+                  )
+                    return;
+                  submit(async () => {
+                    await api(path + "/" + person.id, "PATCH", { role });
+                    refresh();
+                  });
+                }}
+              >
+                <option value="member">Участник</option>
+                <option value="admin">Администратор</option>
+              </select>
               <button
                 className="icon danger"
                 disabled={pending}
@@ -157,10 +193,17 @@ export function Team({
               >
                 <UserMinus />
               </button>
-            )
+            </>
+          ) : (
+            <small>{roleNames[person.role]}</small>
           )}
         </div>
       ))}
+      <p className="role-help">
+        Все участники могут создавать и редактировать задачи. Администраторы
+        также добавляют участников и удаляют задачи. Только владелец меняет роли
+        и исключает людей из проекта.
+      </p>
     </Modal>
   );
 }
@@ -325,7 +368,7 @@ export function TaskEditor({
           warning
         )}
         <footer>
-          {task && (
+          {task && canManage(board, user) && (
             <button
               disabled={pending || stale}
               type="button"
