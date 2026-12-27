@@ -7,15 +7,20 @@ import Workspace from "./Workspace";
 import "@fontsource-variable/inter";
 import "./style.css";
 
+type Options = { ldap: boolean; registration: boolean };
+
 function Auth({
+  options,
   enter,
   signup,
   switchMode,
 }: {
+  options: Options;
   enter: (u: User) => void;
   signup: boolean;
   switchMode: () => void;
 }) {
+  const [ldap, setLdap] = useState(false);
   const { submit, pending, warning } = useSubmit();
   return (
     <main className="auth">
@@ -27,14 +32,33 @@ function Auth({
             ? "Создавайте проекты и работайте вместе."
             : "Ваши проекты, задачи и обсуждения команды."}
         </p>
+        {!signup && options.ldap && (
+          <div className="auth-method" role="group" aria-label="Способ входа">
+            <button
+              disabled={pending}
+              aria-pressed={!ldap}
+              onClick={() => setLdap(false)}
+            >
+              Локальный
+            </button>
+            <button
+              disabled={pending}
+              aria-pressed={ldap}
+              onClick={() => setLdap(true)}
+            >
+              LDAP
+            </button>
+          </div>
+        )}
         <form
+          key={String(ldap)}
           onSubmit={(e) => {
             e.preventDefault();
             const values = Object.fromEntries(new FormData(e.currentTarget));
             submit(async () =>
               enter(
                 await api<User>(
-                  signup ? "/register" : "/login",
+                  signup ? "/register" : ldap ? "/login/ldap" : "/login",
                   "POST",
                   values,
                 ),
@@ -55,7 +79,7 @@ function Auth({
             </label>
           )}
           <label>
-            Электронная почта
+            {ldap ? "Корпоративная почта" : "Электронная почта"}
             <input
               type="email"
               name="email"
@@ -70,24 +94,30 @@ function Auth({
               type="password"
               name="password"
               required
-              minLength={8}
-              maxLength={128}
+              minLength={ldap ? 1 : 8}
+              maxLength={ldap ? 512 : 128}
               autoComplete={signup ? "new-password" : "current-password"}
-              placeholder="Не менее 8 символов"
+              placeholder={ldap ? "Пароль каталога" : "Не менее 8 символов"}
             />
           </label>
           {warning}
           <button className="primary" disabled={pending}>
-            {signup ? "Зарегистрироваться" : "Войти"}
+            {signup
+              ? "Зарегистрироваться"
+              : ldap
+                ? "Войти через LDAP"
+                : "Войти"}
             <ArrowRight />
           </button>
         </form>
-        <footer>
-          {signup ? "Есть аккаунт?" : "Нет аккаунта?"}
-          <button className="link" onClick={switchMode}>
-            {signup ? "Войти" : "Зарегистрироваться"}
-          </button>
-        </footer>
+        {options.registration && !ldap && (
+          <footer>
+            {signup ? "Есть аккаунт?" : "Нет аккаунта?"}
+            <button className="link" onClick={switchMode}>
+              {signup ? "Войти" : "Зарегистрироваться"}
+            </button>
+          </footer>
+        )}
       </section>
     </main>
   );
@@ -96,6 +126,7 @@ function Auth({
 function App() {
   const [user, setUser] = useState<User | null>();
   const [signup, setSignup] = useState(false);
+  const [options, setOptions] = useState<Options>();
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     const end = () => {
@@ -103,6 +134,9 @@ function App() {
       setUser(null);
     };
     window.addEventListener("session-end", end);
+    api<Options>("/auth/options")
+      .then(setOptions)
+      .catch(() => setOffline(true));
     api<User>("/me")
       .then(setUser)
       .catch((e) => {
@@ -123,7 +157,7 @@ function App() {
         </section>
       </main>
     );
-  if (user === undefined)
+  if (user === undefined || !options)
     return (
       <main className="auth">
         <Brand />
@@ -133,6 +167,7 @@ function App() {
     return (
       <Auth
         key={String(signup)}
+        options={options}
         enter={setUser}
         signup={signup}
         switchMode={() => setSignup(!signup)}

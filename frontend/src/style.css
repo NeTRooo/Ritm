@@ -980,3 +980,23 @@ small {
     margin-left: 40px;
   }
 }
+.auth-method {
+  display: flex;
+  background: #edf1f8;
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+.auth-method button {
+  flex: 1;
+  padding: 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.auth-method button[aria-pressed="true"] {
+  background: white;
+  color: var(--blue);
+  font-weight: 600;
+  box-shadow: 0 1px 5px #12255516;
+}
