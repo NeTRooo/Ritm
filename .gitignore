@@ -39,6 +39,10 @@ Thumbs.db
 /.screenshots/
 /Ритм-Яблоновский.zip
 
+# Local LDAPS configuration
+/docker-compose.override.yml
+/certs/
+
 # Локальные материалы курсового проекта
 /Защита/
 /Записка/
