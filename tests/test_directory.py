@@ -20,8 +20,12 @@ def db(monkeypatch):
     engine.dispose()
 
 
+def local_data():
+    return dict(email="employee@example.org", password="test-pass")
+
+
 def credentials():
-    return DirectoryCredentials(email="employee@example.org", password="test-pass")
+    return DirectoryCredentials(**local_data())
 
 
 def test_options(db, monkeypatch):
@@ -32,7 +36,7 @@ def test_options(db, monkeypatch):
         auth.ldap_login(credentials(), Response(), db)
     assert error.value.status_code == 404
     with pytest.raises(HTTPException) as error:
-        auth.register(Registration(name="Local", **credentials().model_dump()), Response(), db)
+        auth.register(Registration(name="Local", **local_data()), Response(), db)
     assert error.value.status_code == 403
 
 
@@ -51,28 +55,30 @@ def test_failed_bind(db, monkeypatch, reason, code):
 
 
 def test_directory_session(db, monkeypatch):
-    profile = directory.Identity("id-1", "Анна")
+    profile = directory.Identity("id-1", "Анна", "employee@example.org", "Дизайн")
     monkeypatch.setattr(directory, "authenticate", lambda *args: profile)
-    data = credentials()
+    data = DirectoryCredentials(login="anna", password="test-pass")
     response = Response()
     account = auth.ldap_login(data, response, db)
     assert "httponly" in response.headers["set-cookie"].lower()
     assert account.password_hash == "!"
+    assert account.email == "employee@example.org"
+    assert db.get(DirectoryIdentity, account.id).department == "Дизайн"
     assert db.get(DirectoryIdentity, account.id).subject == "id-1"
     assert auth.ldap_login(data, Response(), db).id == account.id
     with pytest.raises(HTTPException) as error:
-        auth.login(Credentials(**data.model_dump()), Response(), db)
+        auth.login(Credentials(**local_data()), Response(), db)
     assert error.value.status_code == 401
-    profile = directory.Identity("id-2", "Другой сотрудник")
+    profile = directory.Identity("id-2", "Другой сотрудник", "employee@example.org")
     with pytest.raises(HTTPException) as error:
         auth.ldap_login(data, Response(), db)
     assert error.value.status_code == 409
 
 
 def test_local_conflict(db, monkeypatch):
-    data = credentials().model_dump()
+    data = local_data()
     local = auth.register(Registration(name="Local", **data), Response(), db)
-    monkeypatch.setattr(directory, "authenticate", lambda *a: directory.Identity("1", "Test"))
+    monkeypatch.setattr(directory, "authenticate", lambda *a: directory.Identity("1", "Test", "employee@example.org"))
     with pytest.raises(HTTPException) as error:
         auth.ldap_login(credentials(), Response(), db)
     assert error.value.status_code == 409

@@ -21,6 +21,9 @@ async def lifespan(app):
             "ALTER TABLE membership ADD COLUMN IF NOT EXISTS "
             "is_admin BOOLEAN NOT NULL DEFAULT false"
         ))
+        conn.execute(text(
+            "ALTER TABLE directory_identity ADD COLUMN IF NOT EXISTS department VARCHAR(128)"
+        ))
     yield
     engine.dispose()
 

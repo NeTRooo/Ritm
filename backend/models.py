@@ -25,6 +25,7 @@ class DirectoryIdentity(SQLModel, table=True):
     __tablename__ = "directory_identity"
     user_id: int = Field(primary_key=True, foreign_key="account.id", ondelete="CASCADE")
     subject: str = Field(unique=True)
+    department: str | None = Field(default=None, max_length=128)
 
 
 class Login(SQLModel, table=True):

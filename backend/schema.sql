@@ -10,7 +10,8 @@ CREATE TABLE account (
 
 CREATE TABLE directory_identity (
     user_id INTEGER PRIMARY KEY REFERENCES account (id) ON DELETE CASCADE,
-    subject VARCHAR NOT NULL UNIQUE
+    subject VARCHAR NOT NULL UNIQUE,
+    department VARCHAR(128)
 );
 
 CREATE TABLE login (

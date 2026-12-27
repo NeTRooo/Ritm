@@ -8,7 +8,7 @@ from sqlmodel import Session, select, update
 from .activity import describe, record
 from .auth import Actor
 from .events import commit_change
-from .models import DB, Account, Activity, Comment, Membership, Project, Task
+from .models import DB, Account, Activity, Comment, DirectoryIdentity, Membership, Project, Task
 from .schemas import (
     Board,
     CommentInput,
@@ -30,9 +30,10 @@ def project_role(project: Project, link: Membership) -> str:
     return "admin" if link.is_admin else "member"
 
 
-def public_member(project: Project, person: Account, link: Membership) -> Member:
+def public_member(project: Project, person: Account, link: Membership,
+                  department: str | None = None) -> Member:
     return Member(id=person.id, email=person.email, name=person.name,
-                  role=project_role(project, link))
+                  role=project_role(project, link), department=department)
 
 
 def access(db: Session, pid: int, user: Account, *, owner=False, manage=False, read=False) -> Project:
@@ -111,8 +112,10 @@ def delete_project(pid: int, db: DB, user: Actor):
 def board(pid: int, db: DB, user: Actor):
     project = access(db, pid, user, read=True)
     members = db.exec(
-        select(Account, Membership)
-        .join(Membership)
+        select(Account, Membership, DirectoryIdentity.department)
+        .select_from(Account)
+        .join(Membership, Membership.user_id == Account.id)
+        .outerjoin(DirectoryIdentity, DirectoryIdentity.user_id == Account.id)
         .where(Membership.project_id == pid)
         .order_by(Account.id)
     ).all()
@@ -127,7 +130,7 @@ def board(pid: int, db: DB, user: Actor):
     ).all()
     return {
         "project": project,
-        "members": [public_member(project, person, link) for person, link in members],
+        "members": [public_member(project, person, link, dept) for person, link, dept in members],
         "tasks": tasks,
         "comments": [dict(**c.model_dump(), author_name=name) for c, name in rows],
     }
@@ -147,7 +150,8 @@ def add_member(pid: int, data: MemberInvite, db: DB, user: Actor):
     role = "Администратор" if link.is_admin else "Участник"
     record(db, pid, user, "team", "Добавление в команду", f"{member.name} · {role}", target=member.id)
     commit_change(db, pid)
-    return public_member(project, member, link)
+    identity = db.get(DirectoryIdentity, member.id)
+    return public_member(project, member, link, identity.department if identity else None)
 
 
 @router.patch("/projects/{pid}/members/{uid}")
