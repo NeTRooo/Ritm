@@ -47,6 +47,10 @@ class Invitation(Input):
         return value.lower()
 
 
+class DirectoryCredentials(Invitation):
+    password: str = Field(min_length=1, max_length=512)
+
+
 class Credentials(Invitation):
     password: str = Field(min_length=8, max_length=128)
 

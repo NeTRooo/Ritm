@@ -8,6 +8,11 @@ CREATE TABLE account (
     UNIQUE (email)
 );
 
+CREATE TABLE directory_identity (
+    user_id INTEGER PRIMARY KEY REFERENCES account (id) ON DELETE CASCADE,
+    subject VARCHAR NOT NULL UNIQUE
+);
+
 CREATE TABLE login (
     digest VARCHAR(64) NOT NULL,
     user_id INTEGER NOT NULL,

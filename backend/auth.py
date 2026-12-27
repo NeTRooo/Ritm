@@ -12,8 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, delete, select
 
-from .models import DB, Account, Login, now
-from .schemas import Credentials, Registration, User
+from . import directory
+from .models import DB, Account, DirectoryIdentity, Login, now
+from .schemas import Credentials, DirectoryCredentials, Registration, User
 
 router = APIRouter()
 hasher = PasswordHasher()
@@ -61,6 +62,8 @@ def sign_in(account: Account, response: Response, db: Session):
 
 @router.post("/register", response_model=User)
 def register(data: Registration, response: Response, db: DB):
+    if not registration_allowed():
+        raise HTTPException(403, "Регистрация отключена")
     account = Account(
         name=data.name, email=data.email, password_hash=hasher.hash(data.password)
     )
@@ -76,6 +79,8 @@ def register(data: Registration, response: Response, db: DB):
 @router.post("/login", response_model=User)
 def login(data: Credentials, response: Response, db: DB):
     account = db.exec(select(Account).where(Account.email == data.email)).first()
+    if account and db.get(DirectoryIdentity, account.id):
+        account = None
     try:
         hasher.verify(account.password_hash if account else dummy, data.password)
     except VerifyMismatchError:
@@ -96,3 +101,44 @@ def logout(request: Request, response: Response, db: DB):
 @router.get("/me", response_model=User)
 def me(user: Actor):
     return user
+
+
+def registration_allowed() -> bool:
+    return os.getenv("ALLOW_REGISTRATION", "1") == "1"
+
+
+@router.get("/auth/options")
+def options():
+    return {"ldap": directory.enabled(), "registration": registration_allowed()}
+
+
+@router.post("/login/ldap", response_model=User)
+def ldap_login(data: DirectoryCredentials, response: Response, db: DB):
+    if not directory.enabled():
+        raise HTTPException(404, "Вход через LDAP отключён")
+    try:
+        identity = directory.authenticate(data.email, data.password)
+    except directory.Denied:
+        raise HTTPException(401, "Неверная почта или пароль") from None
+    except directory.Unavailable:
+        raise HTTPException(503, "Корпоративный каталог недоступен") from None
+
+    conflict = HTTPException(409, "Адрес привязан к другой записи. Обратитесь к администратору.")
+    account = db.exec(select(Account).where(Account.email == data.email)).first()
+    if account:
+        link = db.get(DirectoryIdentity, account.id)
+        if not link or link.subject != identity.subject:
+            raise conflict
+        account.name = identity.name
+    else:
+        # Пароль каталога не сохраняется. Локальный вход для этой записи запрещён.
+        account = Account(name=identity.name, email=data.email, password_hash="!")
+        db.add(account)
+        try:
+            db.flush()
+            db.add(DirectoryIdentity(user_id=account.id, subject=identity.subject))
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise conflict from None
+    return sign_in(account, response, db)
