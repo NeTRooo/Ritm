@@ -91,3 +91,15 @@ def session() -> Iterator[Session]:
 
 
 DB = Annotated[Session, Depends(session)]
+
+
+class Activity(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", ondelete="CASCADE", index=True)
+    actor_id: int = Field(foreign_key="account.id")
+    actor_name: str
+    kind: str
+    summary: str
+    detail: str = ""
+    task_id: int | None = Field(default=None, foreign_key="task.id", ondelete="SET NULL")
+    created_at: datetime = Field(default_factory=now, sa_type=DateTime(timezone=True))
