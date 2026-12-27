@@ -204,3 +204,37 @@ def test_activity_history(clients, project):
     assert len(rows) == 3 and all(r["task_id"] is None for r in rows)
     assert "Черновик" in rows[0]["summary"]
     assert "Внутренний текст" not in owner.get(log).text
+
+
+def test_private_inbox(clients, project):
+    owner, member, outsider = clients
+    uid = member.get("/me").json()["id"]
+    task = owner.post(project + "/tasks", json={
+        "title": "Срок", "assignee_id": uid, "due_date": "2027-01-02",
+    }).json()
+    path = f"/tasks/{task['id']}"
+    inbox = "/notifications"
+    result = member.get(inbox, params={"limit": 1}).json()
+    assert result["unread"] == 2 and result["before"]
+    nid = result["items"][0]["id"]
+    assert owner.get(inbox).json()["items"] == []
+    assert outsider.post(inbox + f"/read?id={nid}").status_code == 404
+    assert member.post(inbox + "/read").status_code == 422
+    with subscribe(member) as ws:
+        receive(ws)
+        member.post(inbox + f"/read?id={nid}").raise_for_status()
+        assert receive(ws) == {"type": "inbox"}
+    assert member.get(inbox).json()["unread"] == 1
+    member.post(path + "/comments", json={"text": "Вопрос"}).raise_for_status()
+    owner.post(path + "/comments", json={"text": "Ответ"}).raise_for_status()
+    member.post(inbox + f"/read?through={nid}").raise_for_status()
+    fresh = member.get(inbox + "?unread_only=true").json()
+    assert fresh["unread"] == len(fresh["items"]) == 1
+    assert fresh["items"][0]["event"]["kind"] == "comment"
+    due = inbox + "/deadlines?today=2027-01-01"
+    assert member.get(due).json()[0]["id"] == task["id"]
+    assert owner.get(due).json() == []
+    member.patch(path, json={"status": "done", "version": 1}).raise_for_status()
+    assert member.get(due).json() == []
+    owner.delete(project + f"/members/{uid}").raise_for_status()
+    assert member.get(inbox).json()["items"] == []
