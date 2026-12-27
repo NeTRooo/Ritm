@@ -180,3 +180,27 @@ def test_task_permissions_per_project(clients, project):
     owner.patch(f"{path}/{profile['id']}", json={"role": "member"}).raise_for_status()
     tid = owner.post(project + "/tasks", json={"title": "Проверка"}).json()["id"]
     assert admin.delete(f"/tasks/{tid}?version=1").status_code == 403
+
+
+def test_activity_history(clients, project):
+    owner, member, outsider = clients
+    log = project + "/activity"
+    assert outsider.get(log).status_code == 404
+    task = owner.post(project + "/tasks", json={"title": "Черновик"}).json()
+    path = f"/tasks/{task['id']}"
+    member.patch(path, json={"status": "review", "version": 1}).raise_for_status()
+    assert owner.patch(path, json={"version": 1, "title": "Сбой"}).status_code == 409
+    member.post(path + "/comments", json={"text": "Внутренний текст"}).raise_for_status()
+    first = member.get(log, params={"limit": 2}).json()
+    assert [r["kind"] for r in first["items"]] == ["comment", "task"]
+    assert first["items"][0]["actor_id"] == member.get("/me").json()["id"]
+    assert "К выполнению → На проверке" in first["items"][1]["detail"]
+    assert first["items"][0]["task_id"] == task["id"]
+    second = owner.get(log, params={"before": first["before"]}).json()
+    assert [r["kind"] for r in second["items"]] == ["task", "team", "project"]
+    assert second["before"] is None
+    owner.delete(path + "?version=2").raise_for_status()
+    rows = member.get(log, params={"kind": "task"}).json()["items"]
+    assert len(rows) == 3 and all(r["task_id"] is None for r in rows)
+    assert "Черновик" in rows[0]["summary"]
+    assert "Внутренний текст" not in owner.get(log).text
