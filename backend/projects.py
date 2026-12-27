@@ -1,11 +1,14 @@
 """Операции с доской, её участниками и задачами."""
 
-from fastapi import APIRouter, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query
 from sqlmodel import Session, select, update
 
+from .activity import describe, record
 from .auth import Actor
 from .events import commit_change
-from .models import DB, Account, Comment, Membership, Project, Task
+from .models import DB, Account, Activity, Comment, Membership, Project, Task
 from .schemas import (
     Board,
     CommentInput,
@@ -82,6 +85,7 @@ def create_project(data: ProjectInput, db: DB, user: Actor) -> Project:
     db.flush()
     db.add(Membership(project_id=project.id, user_id=user.id))
     db.flush()
+    record(db, project.id, user, "project", "Создан проект", project.name)
     commit_change(db, project.id)
     return project
 
@@ -89,6 +93,8 @@ def create_project(data: ProjectInput, db: DB, user: Actor) -> Project:
 @router.patch("/projects/{pid}")
 def rename_project(pid: int, data: ProjectInput, db: DB, user: Actor) -> Project:
     project = access(db, pid, user, owner=True)
+    if project.name != data.name:
+        record(db, pid, user, "project", "Проект переименован", f"{project.name} → {data.name}")
     project.name = data.name
     commit_change(db, pid)
     return project
@@ -138,6 +144,8 @@ def add_member(pid: int, data: MemberInvite, db: DB, user: Actor):
     link = Membership(project_id=pid, user_id=member.id, is_admin=data.role == "admin")
     db.add(link)
     db.flush()
+    role = "Администратор" if link.is_admin else "Участник"
+    record(db, pid, user, "team", "Добавление в команду", f"{member.name} · {role}")
     commit_change(db, pid)
     return public_member(project, member, link)
 
@@ -150,6 +158,9 @@ def change_role(pid: int, uid: int, data: RoleChange, db: DB, user: Actor):
     link = db.get(Membership, (pid, uid))
     if not link:
         raise HTTPException(404, "Участник не найден")
+    if link.is_admin != (data.role == "admin"):
+        role = "Администратор" if data.role == "admin" else "Участник"
+        record(db, pid, user, "team", "Изменение роли", f"{db.get(Account, uid).name} → {role}")
     link.is_admin = data.role == "admin"
     commit_change(db, pid)
     return {"role": data.role}
@@ -168,6 +179,7 @@ def remove_member(pid: int, uid: int, db: DB, user: Actor):
         .where(Task.project_id == pid, Task.assignee_id == uid)
         .values(assignee_id=None, version=Task.version + 1)
     )
+    record(db, pid, user, "team", "Исключение из команды", db.get(Account, uid).name)
     db.delete(link)
     commit_change(db, pid, removed=uid)
     return {"ok": True}
@@ -179,6 +191,9 @@ def create_task(pid: int, data: TaskInput, db: DB, user: Actor) -> Task:
     check_assignee(db, pid, data.assignee_id)
     task = Task(project_id=pid, **data.model_dump())
     db.add(task)
+    db.flush()
+    detail = f"Исполнитель: {db.get(Account, task.assignee_id).name}" if task.assignee_id else ""
+    record(db, pid, user, "task", f"Создана задача «{task.title}»", detail, task)
     commit_change(db, pid)
     return task
 
@@ -187,7 +202,11 @@ def create_task(pid: int, data: TaskInput, db: DB, user: Actor) -> Task:
 def patch_task(tid: int, data: TaskPatch, db: DB, user: Actor) -> Task:
     task = task_access(db, tid, user, data.version)
     check_assignee(db, task.project_id, data.assignee_id)
-    task.sqlmodel_update(data.model_dump(exclude_unset=True, exclude={"version"}))
+    changes = data.model_dump(exclude_unset=True, exclude={"version"})
+    detail = describe(db, task, changes)
+    task.sqlmodel_update(changes)
+    if detail:
+        record(db, task.project_id, user, "task", f"Изменена задача «{task.title}»", detail, task)
     task.version += 1
     commit_change(db, task.project_id)
     return task
@@ -196,6 +215,7 @@ def patch_task(tid: int, data: TaskPatch, db: DB, user: Actor) -> Task:
 @router.delete("/tasks/{tid}")
 def delete_task(tid: int, version: int, db: DB, user: Actor):
     task = task_access(db, tid, user, version, manage=True)
+    record(db, task.project_id, user, "task", f"Удалена задача «{task.title}»")
     db.delete(task)
     commit_change(db, task.project_id)
     return {"ok": True}
@@ -206,5 +226,20 @@ def comment(tid: int, data: CommentInput, db: DB, user: Actor):
     task = task_access(db, tid, user)
     entry = Comment(task_id=tid, author_id=user.id, text=data.text)
     db.add(entry)
+    record(db, task.project_id, user, "comment", f"Комментарий к задаче «{task.title}»", task=task)
     commit_change(db, task.project_id)
     return dict(**entry.model_dump(), author_name=user.name)
+
+
+@router.get("/projects/{pid}/activity")
+def activity(pid: int, db: DB, user: Actor,
+             kind: Literal["project", "team", "task", "comment"] | None = None,
+             before: int | None = None, limit: int = Query(30, ge=1, le=100)):
+    access(db, pid, user, read=True)
+    query = select(Activity).where(Activity.project_id == pid)
+    if kind:
+        query = query.where(Activity.kind == kind)
+    if before is not None:
+        query = query.where(Activity.id < before)
+    rows = db.exec(query.order_by(Activity.id.desc()).limit(limit + 1)).all()
+    return {"items": rows[:limit], "before": rows[limit - 1].id if len(rows) > limit else None}
